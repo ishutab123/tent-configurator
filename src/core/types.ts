@@ -115,7 +115,7 @@ export interface TextLayer extends LayerBase {
 
 export type Layer = ImageLayer | TextLayer;
 
-/** The single source of truth. 2D editor, 3D preview, pricing, PDF and cart payload all derive from it. */
+/** Single source of truth: the 2D editor, 3D preview, pricing, PDF and cart payload all derive from it. */
 export interface DesignConfiguration {
   schemaVersion: 1;
   productId: string;

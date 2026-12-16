@@ -1,8 +1,4 @@
-/**
- * MOCK BACKEND. This file (catalog + engine) is the only place that knows prices.
- * It is written as a pure function so it can be lifted unchanged into a serverless
- * function / Shopify app proxy; the browser only ever sees the PricingService interface.
- */
+/** Mock backend: the catalog and prices live only here. Kept pure so it can move to a serverless function. */
 import type { PriceLineItem, PricingRequest, PricingResponse } from './types';
 
 const CATALOG = {

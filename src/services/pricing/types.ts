@@ -1,6 +1,6 @@
 import type { DesignConfiguration } from '../../core/types';
 
-/** What the pricing backend needs to know. Prices are NEVER computed in the UI. */
+/** What the pricing backend needs. Prices are not computed in the UI. */
 export interface PricingRequest {
   productId: string;
   variantId: string;

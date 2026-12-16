@@ -3,7 +3,7 @@ export interface StoredAsset {
   url: string;
 }
 
-/** Where customer artwork and generated PDFs end up. Swap for S3 / Shopify Files / your CRM. */
+/** Where customer artwork and PDFs are stored. Replace with S3 or Shopify Files. */
 export interface AssetStorage {
   uploadImage(file: File): Promise<StoredAsset>;
   uploadArtifact(blob: Blob, filename: string): Promise<StoredAsset>;

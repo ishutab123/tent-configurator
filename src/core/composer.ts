@@ -67,10 +67,7 @@ export function panelPath(ctx: CanvasRenderingContext2D, panel: PanelDef) {
   ctx.closePath();
 }
 
-/**
- * Renders the whole UV texture from a configuration. This is the ONLY renderer of the design:
- * the 2D editor displays this canvas, the 3D model samples it, and the PDF embeds it.
- */
+/** Renders the whole UV texture from a configuration. The 2D editor, the 3D model and the PDF all use this canvas. */
 export function composeTexture(
   canvas: HTMLCanvasElement,
   config: DesignConfiguration,
