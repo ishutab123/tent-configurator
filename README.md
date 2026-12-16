@@ -40,6 +40,8 @@ Models in `public/models` are resized, WebP- and meshopt-compressed (~0.6 MB eac
 
 `PricingService` interface; `MockPricingService` (pure `computeQuote`: catalog price by size/package/walls, per-layer print fees, quantity discounts, simulated latency) is the default. Set `VITE_PRICING_API_URL` to use `HttpPricingService` (`POST {url}/quote`). The client sends options plus a customization summary and never decides the price.
 
+No backend of your own? `api/quote.ts` is a Vercel serverless function that runs the same `computeQuote`. On Vercel set `VITE_PRICING_API_URL=/api` and the app calls `POST /api/quote`.
+
 ## Shopify cart
 
 `CartService` implementations, chosen in `createCartService.ts`:
