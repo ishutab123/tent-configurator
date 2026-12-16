@@ -30,7 +30,9 @@ export function normalizeHex(input: string): string | null {
 
 /** Accepts "#e4002b", "e4002b" or "Pantone 185 C". */
 export function parseColorInput(input: string): ColorSpec | null {
-  const hex = normalizeHex(input);
+  // A bare number like "185" is far more likely a Pantone code than a 3-digit hex.
+  const bareNumber = /^\d{3,4}$/.test(input.trim());
+  const hex = bareNumber ? null : normalizeHex(input);
   if (hex) return { hex };
   const key = input.toLowerCase().replace(/pantone|pms/g, '').replace(/\s+/g, ' ').trim();
   const match = PANTONE[key] ?? PANTONE[`${key} c`];
