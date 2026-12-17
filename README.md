@@ -60,11 +60,13 @@ Anything coming from outside (a Save & Exit file, a host page message, a Shopify
 | otherwise | `MockCartService` (localStorage) |
 
 The line carries the variant id, quantity, the readable selections and hidden properties: `_configuration_id`, `_configuration` (full JSON), `_quote_id`, `_quote_unit_price`, `_quote_total`, `_quote_currency`, `_quote_expires_at` and `_configuration_pdf` (only when the PDF has a public URL). Shopify does not accept client prices: in production the backend re-prices `_configuration` (above) and applies the result with a Cart Transform function (or a draft order).
-The live demo uses the mock cart; no store credentials are included.
+The live demo uses the mock cart (no store credentials are included), with real `/api` pricing and Blob storage.
 
 ## Assets and the PDF on the order
 
-`AssetStorage` stores artwork and the production PDF. `LocalAssetStorage` (default) keeps them in the browser. Set `VITE_ASSET_API_URL=/api` to use `HttpAssetStorage`, which uploads to `api/upload.ts` (Vercel Blob; connect a Blob store to the project, which sets `BLOB_READ_WRITE_TOKEN`). The order then gets a public PDF URL, and saved configurations reference uploaded artwork by URL. Uploaded artwork is still drawn from a local copy, so the shared canvas is never tainted by a cross-origin image. A failed PDF upload does not block add-to-cart, because the configuration itself travels in the line.
+`AssetStorage` stores artwork and the production PDF. `LocalAssetStorage` (default) keeps them in the browser. Set `VITE_ASSET_API_URL=/api` to use `HttpAssetStorage`, which uploads to `api/upload.ts` on Vercel Blob. The store must have **public** access (the order team opens the PDF link without a token; names get a random suffix) and be connected to the project's Production environment. That sets `BLOB_STORE_ID` (auth via the deployment's OIDC token) and/or `BLOB_READ_WRITE_TOKEN`; either works. The order then gets a public PDF URL (`_configuration_pdf`), and saved configurations reference uploaded artwork by URL. Uploaded artwork is still drawn from a local copy, so the shared canvas is never tainted by a cross-origin image.
+
+Storage problems never block a sale: if an image upload fails it stays browser-only (an `asset://` placeholder in the saved configuration), and if the PDF upload fails the line goes to the cart without `_configuration_pdf`, since the configuration itself travels in the line. `api/upload.ts` answers 501 when no store is connected and 502 with the reason when the store rejects the upload (e.g. a private store).
 
 ## Iframe protocol
 
@@ -91,4 +93,4 @@ Outside an iframe, Save & Exit downloads the configuration JSON and **Open** loa
 
 ## Deploy
 
-Vercel: framework Vite, build `npm run build`, output `dist`. The `api/` functions deploy with it. Optional env: `VITE_PRICING_API_URL=/api`, `VITE_ASSET_API_URL=/api` (needs a Blob store).
+Vercel: framework Vite, build `npm run build`, output `dist`. The `api/` functions deploy with it. Optional env: `VITE_PRICING_API_URL=/api`, `VITE_ASSET_API_URL=/api` (needs a public Blob store connected to the project). `VITE_*` values are baked in at build time, so redeploy after changing them.
