@@ -26,5 +26,7 @@ describe('POST /api/quote', () => {
   it('rejects incomplete requests', () => {
     expect(call({ options: {} }).code).toBe(400);
     expect(call({ configuration: { options: {} } }).code).toBe(400);
+    expect(call({ configuration: '{not json' }).code).toBe(400);
+    expect(call('{not json').code).toBe(400);
   });
 });

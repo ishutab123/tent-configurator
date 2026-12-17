@@ -10,14 +10,17 @@ export default function handler(req: any, res: any) {
     res.status(405).json({ error: 'Use POST' });
     return;
   }
-  let body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-  if (body?.configuration) {
-    const c = typeof body.configuration === 'string' ? JSON.parse(body.configuration) : body.configuration;
-    if (!c?.options || !Array.isArray(c.layers) || !c.background) {
-      res.status(400).json({ error: 'Invalid configuration' });
-      return;
+  let body;
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    if (body?.configuration) {
+      const c = typeof body.configuration === 'string' ? JSON.parse(body.configuration) : body.configuration;
+      body = { productId: c.productId, variantId: '', options: c.options, customization: summarizeCustomization(c), quantity: body.quantity ?? 1 };
     }
-    body = { productId: c.productId, variantId: '', options: c.options, customization: summarizeCustomization(c), quantity: body.quantity ?? 1 };
+  } catch {
+    // Untrusted input: malformed JSON or a configuration missing fields is a 400, never a crash.
+    res.status(400).json({ error: 'Invalid request or configuration' });
+    return;
   }
   if (!body?.options || !body.customization || !(Number.isInteger(body.quantity) && body.quantity > 0)) {
     res.status(400).json({ error: 'Missing options, customization or quantity' });
