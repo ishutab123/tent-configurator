@@ -42,8 +42,10 @@ export class HttpAssetStorage implements AssetStorage {
   }
 
   // Artwork is drawn from a local object URL (no cross-origin canvas tainting); the remote URL is the reference.
+  // A storage outage must not stop the customer designing: fall back to a browser-only asset.
   async uploadImage(file: File) {
-    return { id: await this.upload(file, file.name), url: URL.createObjectURL(file) };
+    const id = await this.upload(file, file.name).catch(() => `asset_${Math.random().toString(36).slice(2, 10)}`);
+    return { id, url: URL.createObjectURL(file) };
   }
   async uploadArtifact(blob: Blob, filename: string) {
     const url = await this.upload(blob, filename);
