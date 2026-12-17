@@ -1,9 +1,8 @@
 import Konva from 'konva';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Group, Image as KImage, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
 import { layerSize } from '../core/composer';
-import { panelsOf } from '../core/configuration';
-import { useConfigurator, useDesign, useTextureVersion } from '../core/context';
+import { useConfigurator, useDesign, usePanels, useTextureVersion } from '../core/context';
 import type { Layer as DesignLayer } from '../core/types';
 
 const MIN_SIZE = 12;
@@ -14,7 +13,8 @@ export default function Editor2D() {
   const config = useDesign((s) => s.config);
   const selectedId = useDesign((s) => s.selectedLayerId);
   const activePanelId = useDesign((s) => s.activePanelId);
-  const panels = useMemo(() => panelsOf(product, config), [product, config]);
+  const panels = usePanels();
+  const zoomed = useDesign((s) => s.zoomed);
 
   const wrap = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState(600);
@@ -25,7 +25,17 @@ export default function Editor2D() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const scale = side / product.designSpace;
+  // Zoomed: fit the active panel (walls are small in the UV layout); otherwise show the whole layout.
+  const focus = zoomed ? panels.find((p) => p.id === activePanelId) : undefined;
+  let scale = side / product.designSpace;
+  let origin = { x: 0, y: 0 };
+  if (focus) {
+    const xs = focus.polygon.map((q) => q[0]);
+    const ys = focus.polygon.map((q) => q[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    scale = side / (Math.max(x1 - x0, y1 - y0) * 1.15);
+    origin = { x: side / 2 - ((x0 + x1) / 2) * scale, y: side / 2 - ((y0 + y1) / 2) * scale };
+  }
 
   const imageLayer = useRef<Konva.Layer>(null);
   useEffect(() => {
@@ -64,6 +74,8 @@ export default function Editor2D() {
         width={side}
         height={side}
         scale={{ x: scale, y: scale }}
+        x={origin.x}
+        y={origin.y}
         onMouseDown={(e) => {
           if (e.target === e.target.getStage()) selectLayer(null);
         }}

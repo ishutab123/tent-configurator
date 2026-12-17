@@ -7,7 +7,7 @@ import type { Services } from './core/services';
 import { createDesignStore } from './core/store';
 import { createTextureBridge } from './core/textureBridge';
 import { tentProduct } from './products/tent/definition';
-import { LocalAssetStorage } from './services/assets/storage';
+import { createAssetStorage } from './services/assets/storage';
 import { createPricingService } from './services/pricing/services';
 import { createCartService } from './services/shopify/createCartService';
 import { readEmbedParams } from './services/shopify/embedBridge';
@@ -15,7 +15,7 @@ import { readEmbedParams } from './services/shopify/embedBridge';
 // Composition root: swap the product definition or any service here to reuse the configurator.
 const product = tentProduct;
 const embed = readEmbedParams();
-const services: Services = { pricing: createPricingService(), cart: createCartService(embed), storage: new LocalAssetStorage(), embed };
+const services: Services = { pricing: createPricingService(), cart: createCartService(embed), storage: createAssetStorage(), embed };
 
 const store = createDesignStore(product);
 const requestedSize = embed.size ?? new URLSearchParams(location.search).get('size');

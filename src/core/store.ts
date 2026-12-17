@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { newId, createConfiguration, panelsOf } from './configuration';
+import { newId, createConfiguration, isValidOption, panelsOf } from './configuration';
 import type { ColorSpec, DesignConfiguration, ImageLayer, Layer, PanelDef, ProductDefinition, TextLayer } from './types';
 
 export type ViewMode = '2d' | '3d';
@@ -16,8 +16,11 @@ interface State {
   activePanelId: string;
   view: ViewMode;
   tool: Tool;
+  /** 2D editor zoomed onto the active panel. */
+  zoomed: boolean;
 
   setView(v: ViewMode): void;
+  setZoomed(z: boolean): void;
   setTool(t: Tool): void;
   selectLayer(id: string | null): void;
   setActivePanel(id: string): void;
@@ -41,6 +44,9 @@ const touch = (c: DesignConfiguration): DesignConfiguration => ({ ...c, updatedA
 
 export function createDesignStore(product: ProductDefinition) {
   const panelById = (s: State, id: string): PanelDef | undefined => panelsOf(s.product, s.config).find((p) => p.id === id);
+  /** Whenever the panel set can change (options, undo, load), fall back if the active panel vanished. */
+  const activeFor = (s: State, config: DesignConfiguration) =>
+    panelsOf(s.product, config).some((p) => p.id === s.activePanelId) ? s.activePanelId : s.product.defaultPanelId;
 
   return create<State>((set, get) => ({
     product,
@@ -51,8 +57,10 @@ export function createDesignStore(product: ProductDefinition) {
     activePanelId: product.defaultPanelId,
     view: '2d',
     tool: typeof window !== 'undefined' && window.innerWidth <= 720 ? null : 'uploads',
+    zoomed: false,
 
     setView: (view) => set({ view }),
+    setZoomed: (zoomed) => set({ zoomed }),
     setTool: (tool) => set((s) => ({ tool: s.tool === tool ? null : tool })),
     selectLayer: (id) =>
       set((s) => {
@@ -66,13 +74,15 @@ export function createDesignStore(product: ProductDefinition) {
 
     setOption: (groupId, value) =>
       set((s) => {
-        if (s.config.options[groupId] === value) return s;
+        // Every caller (UI, URL, host page postMessage) lands here, so unknown values are rejected once.
+        if (s.config.options[groupId] === value || !isValidOption(s.product, groupId, value)) return s;
         const options = { ...s.config.options, [groupId]: value };
         const next = touch({ ...s.config, options });
         const panels = panelsOf(s.product, next);
-        // A size change swaps the model; keep only layers whose panel still exists.
+        // A size change swaps the model and removing walls drops their panels; keep only layers that still have a panel (undo restores).
         const layers = next.layers.filter((l) => panels.some((p) => p.id === l.panelId));
-        return { past: [...s.past, s.config].slice(-HISTORY_LIMIT), future: [], config: { ...next, layers } };
+        const config = { ...next, layers };
+        return { past: [...s.past, s.config].slice(-HISTORY_LIMIT), future: [], config, activePanelId: activeFor(s, config) };
       }),
 
     setNotes: (notes) => set((s) => ({ config: touch({ ...s.config, notes }) })),
@@ -174,19 +184,19 @@ export function createDesignStore(product: ProductDefinition) {
       });
     },
 
-    load: (config) => set({ config, past: [], future: [], selectedLayerId: null }),
+    load: (config) => set((s) => ({ config, past: [], future: [], selectedLayerId: null, activePanelId: activeFor(s, config) })),
 
     undo: () =>
       set((s) => {
         const prev = s.past.at(-1);
         if (!prev) return s;
-        return { config: prev, past: s.past.slice(0, -1), future: [s.config, ...s.future], selectedLayerId: null };
+        return { config: prev, past: s.past.slice(0, -1), future: [s.config, ...s.future], selectedLayerId: null, activePanelId: activeFor(s, prev) };
       }),
     redo: () =>
       set((s) => {
         const next = s.future[0];
         if (!next) return s;
-        return { config: next, past: [...s.past, s.config], future: s.future.slice(1), selectedLayerId: null };
+        return { config: next, past: [...s.past, s.config], future: s.future.slice(1), selectedLayerId: null, activePanelId: activeFor(s, next) };
       }),
   }));
 }

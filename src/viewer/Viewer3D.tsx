@@ -1,20 +1,24 @@
-import { OrbitControls, useContextBridge, useGLTF } from '@react-three/drei';
+import { OrbitControls, useGLTF } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import {
   Box3,
-  Color,
+  CanvasTexture,
   DoubleSide,
   Mesh,
   MeshStandardMaterial,
+  PlaneGeometry,
   PMREMGenerator,
+  SRGBColorSpace,
   Vector3,
   type Group,
   type Object3D,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { ConfiguratorContext, useConfigurator, useDesign, type ViewPreset } from '../core/context';
+import { ConfiguratorContext, useConfigurator, useDesign, usePanels, type ViewPreset } from '../core/context';
+import type { TextureBridge } from '../core/textureBridge';
+import type { PanelDef } from '../core/types';
 
 const DIRECTIONS: Record<ViewPreset, [number, number, number]> = {
   orbit: [1, 0.55, 1.15],
@@ -25,11 +29,35 @@ const DIRECTIONS: Record<ViewPreset, [number, number, number]> = {
   top: [0, 1, 0.001],
 };
 
+/** One GPU texture per bridge canvas, shared by the model and every wall plane. Lives in the lazy 3D chunk. */
+const textures = new WeakMap<TextureBridge, CanvasTexture>();
+function textureFor(bridge: TextureBridge) {
+  let t = textures.get(bridge);
+  if (!t) {
+    t = new CanvasTexture(bridge.canvas);
+    t.flipY = false; // glTF UV origin is top-left, same as canvas
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+    textures.set(bridge, t);
+  }
+  return t;
+}
+
+/** Calls fn for each (cloned) material in `scene` whose name is in `names`. */
+function eachMaterial(scene: Object3D, names: string[], fn: (m: MeshStandardMaterial, mesh: Mesh) => void) {
+  scene.traverse((o) => {
+    const mesh = o as Mesh;
+    if (mesh.isMesh && names.includes((mesh.material as MeshStandardMaterial).name)) fn(mesh.material as MeshStandardMaterial, mesh);
+  });
+}
+
 function Environment() {
   const { gl, scene } = useThree();
   useEffect(() => {
     const pmrem = new PMREMGenerator(gl);
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // Mutating the three.js scene in an effect is how R3F works; the React-compiler rule doesn't apply.
+    // oxlint-disable-next-line react/immutability
     scene.environment = env;
     scene.environmentIntensity = 0.6;
     return () => {
@@ -41,34 +69,40 @@ function Environment() {
   return null;
 }
 
-function Walls({ box }: { box: Box3 }) {
-  const sideWalls = useDesign((s) => s.config.options.sideWalls);
-  const halfWalls = useDesign((s) => s.config.options.halfWalls);
-  const base = useDesign((s) => s.config.background.base.hex);
-  const eave = box.min.y;
-  const half = (box.max.x - box.min.x) / 2;
-  const color = useMemo(() => new Color(base), [base]);
+const SIDE_DIR: Record<string, { dir: [number, number]; rot: number }> = {
+  front: { dir: [0, 1], rot: 0 },
+  back: { dir: [0, -1], rot: Math.PI },
+  left: { dir: [-1, 0], rot: -Math.PI / 2 },
+  right: { dir: [1, 0], rot: Math.PI / 2 },
+};
 
-  const count = sideWalls.startsWith('3') ? 3 : sideWalls.startsWith('1') ? 1 : 0;
-  const sides: ('back' | 'left' | 'right')[] = count === 3 ? ['back', 'left', 'right'] : count === 1 ? ['back'] : [];
-  const halves = halfWalls !== 'none' ? (['left', 'right'] as const) : [];
+/**
+ * A flat printable panel (side/half wall). Its UVs are remapped onto the panel's rectangle in the
+ * shared design texture, so it is edited in 2D and shown in 3D exactly like the canopy panels.
+ */
+function PlanePanel({ panel, box, heightRatio, offset }: { panel: PanelDef; box: Box3; heightRatio: number; offset: number }) {
+  const { product, bridge } = useConfigurator();
+  const { dir, rot } = SIDE_DIR[panel.side] ?? SIDE_DIR.back;
+  const width = dir[0] ? box.max.z - box.min.z : box.max.x - box.min.x;
+  const height = box.min.y * heightRatio;
+  const reach = (dir[0] ? box.max.x - box.min.x : box.max.z - box.min.z) / 2 + offset;
 
-  const wall = (key: string, side: 'back' | 'left' | 'right', height: number, offset: number) => {
-    const sx = side === 'left' ? -1 : side === 'right' ? 1 : 0;
-    const pos: [number, number, number] = side === 'back' ? [0, height / 2, -(half + offset)] : [sx * (half + offset), height / 2, 0];
-    return (
-      <mesh key={key} position={pos} rotation={[0, side === 'back' ? 0 : Math.PI / 2, 0]}>
-        <planeGeometry args={[half * 2, height]} />
-        <meshStandardMaterial color={color} side={DoubleSide} roughness={0.8} />
-      </mesh>
-    );
-  };
+  const geometry = useMemo(() => {
+    const g = new PlaneGeometry(width, height);
+    const xs = panel.polygon.map((q) => q[0] / product.designSpace);
+    const ys = panel.polygon.map((q) => q[1] / product.designSpace);
+    const [u0, u1, v0, v1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const uv = g.attributes.uv;
+    // Plane UV v=1 is the top edge; the canvas (flipY=false) has y=0 at the top.
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + (1 - uv.getY(i)) * (v1 - v0));
+    return g;
+  }, [panel, product, width, height]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
-    <>
-      {sides.map((s) => wall(`full-${s}`, s, eave, 0.005))}
-      {halves.map((s) => wall(`half-${s}`, s, eave * 0.5, 0.02))}
-    </>
+    <mesh geometry={geometry} position={[dir[0] * reach, height / 2, dir[1] * reach]} rotation={[0, rot, 0]}>
+      <meshStandardMaterial map={textureFor(bridge)} side={DoubleSide} roughness={0.8} />
+    </mesh>
   );
 }
 
@@ -78,72 +112,61 @@ function TentModel({ url }: { url: string }) {
   const gltf = useGLTF(url, false, true);
   const pkg = useDesign((s) => s.config.options.package);
   const base = useDesign((s) => s.config.background.base.hex);
+  const panels = usePanels();
+  const { printableMaterial, innerMaterial, frameMaterials, planePanels = {} } = product.binding;
 
-  const { scene, materials, box } = useMemo(() => {
+  const { scene, box, fabricBox } = useMemo(() => {
     const root = gltf.scene.clone(true) as Group;
-    const mats: Record<string, MeshStandardMaterial[]> = {};
+    const fabric = new Box3();
     root.traverse((o: Object3D) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
-      const m = (mesh.material as MeshStandardMaterial).clone();
-      mesh.material = m;
-      (mats[m.name] ??= []).push(m);
+      mesh.material = (mesh.material as MeshStandardMaterial).clone(); // per-instance, safe to recolour
+      if ((mesh.material as MeshStandardMaterial).name === printableMaterial) fabric.expandByObject(mesh);
     });
-    return { scene: root, materials: mats, box: new Box3().setFromObject(root) };
-  }, [gltf]);
-
-  const fabricBox = useMemo(() => {
-    const b = new Box3();
-    scene.traverse((o) => {
-      const mesh = o as Mesh;
-      if (mesh.isMesh && (mesh.material as MeshStandardMaterial).name === product.binding.printableMaterial) b.expandByObject(mesh);
-    });
-    return b;
-  }, [scene, product]);
+    return { scene: root, box: new Box3().setFromObject(root), fabricBox: fabric };
+  }, [gltf, printableMaterial]);
 
   useEffect(() => {
-    for (const m of materials[product.binding.printableMaterial] ?? []) {
-      m.map = bridge.texture;
+    eachMaterial(scene, [printableMaterial], (m) => {
+      m.map = textureFor(bridge);
       m.color.set('#ffffff');
       m.needsUpdate = true;
-    }
-  }, [materials, bridge, product]);
+    });
+  }, [scene, bridge, printableMaterial]);
 
   useEffect(() => {
-    for (const m of materials[product.binding.innerMaterial] ?? []) m.color.set(base);
+    eachMaterial(scene, [innerMaterial], (m) => m.color.set(base));
     invalidate();
-  }, [materials, base, product, invalidate]);
+  }, [scene, base, innerMaterial, invalidate]);
 
   useEffect(() => {
     const lit = pkg === 'light-frame';
-    for (const name of product.binding.frameMaterials)
-      for (const m of materials[name] ?? []) {
-        m.emissive.set(lit ? '#ffd27a' : '#000000');
-        m.emissiveIntensity = lit ? 0.9 : 0;
-      }
-    invalidate();
-  }, [materials, pkg, product, invalidate]);
-
-  useEffect(() => {
-    const off = bridge.subscribe(invalidate);
-    return () => {
-      off();
-    };
-  }, [bridge, invalidate]);
-
-  useEffect(() => {
-    scene.traverse((o) => {
-      const mesh = o as Mesh;
-      if (mesh.isMesh && product.binding.frameMaterials.includes((mesh.material as MeshStandardMaterial).name))
-        mesh.visible = pkg !== 'canopy-only';
+    eachMaterial(scene, frameMaterials, (m, mesh) => {
+      m.emissive.set(lit ? '#ffd27a' : '#000000');
+      m.emissiveIntensity = lit ? 0.9 : 0;
+      mesh.visible = pkg !== 'canopy-only';
     });
     invalidate();
-  }, [scene, pkg, product, invalidate]);
+  }, [scene, pkg, frameMaterials, invalidate]);
+
+  useEffect(
+    () =>
+      bridge.subscribe(() => {
+        textureFor(bridge).needsUpdate = true;
+        invalidate();
+      }),
+    [bridge, invalidate],
+  );
 
   return (
     <>
       <primitive object={scene} />
-      <Walls box={fabricBox} />
+      {panels
+        .filter((p) => planePanels[p.kind])
+        .map((p) => (
+          <PlanePanel key={p.id} panel={p} box={fabricBox} {...planePanels[p.kind]} />
+        ))}
       <Rig box={box} />
     </>
   );
@@ -153,7 +176,7 @@ function TentModel({ url }: { url: string }) {
 function Rig({ box }: { box: Box3 }) {
   const { camera, gl, scene, invalidate } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
-  const { viewer } = useConfigurator();
+  const { viewer: viewerRef } = useConfigurator();
 
   const size = useMemo(() => box.getSize(new Vector3()), [box]);
   const target = useMemo(() => new Vector3(0, size.y * 0.5, 0), [size]);
@@ -169,7 +192,7 @@ function Rig({ box }: { box: Box3 }) {
       invalidate();
     };
     place('orbit');
-    viewer.current = {
+    viewerRef.current = {
       setPreset: place,
       capture(presets) {
         const prevPos = camera.position.clone();
@@ -189,9 +212,9 @@ function Rig({ box }: { box: Box3 }) {
       },
     };
     return () => {
-      viewer.current = null;
+      viewerRef.current = null;
     };
-  }, [camera, gl, scene, target, dist, viewer, invalidate]);
+  }, [camera, gl, scene, target, dist, viewerRef, invalidate]);
 
   return <OrbitControls ref={controls} makeDefault enableDamping={false} minDistance={dist * 0.4} maxDistance={dist * 2.2} maxPolarAngle={Math.PI * 0.52} target={target} />;
 }
@@ -199,13 +222,13 @@ function Rig({ box }: { box: Box3 }) {
 export default function Viewer3D() {
   const configurator = useConfigurator();
   const { product } = configurator;
-  const Bridge = useContextBridge(ConfiguratorContext);
   const size = useDesign((s) => s.config.options[product.modelOption]);
   const url = product.models[size].url;
 
   return (
     <Canvas frameloop="demand" dpr={[1, 2]} camera={{ fov: 35, near: 0.05, far: 60 }} gl={{ antialias: true }}>
-      <Bridge>
+      {/* The R3F reconciler is a separate React root: pass the configurator context in explicitly. */}
+      <ConfiguratorContext.Provider value={configurator}>
         <color attach="background" args={['#eeeef0']} />
         <Environment />
         <hemisphereLight args={['#ffffff', '#b8b8c0', 0.25]} />
@@ -217,7 +240,7 @@ export default function Viewer3D() {
           <circleGeometry args={[6, 48]} />
           <meshStandardMaterial color="#e2e2e6" roughness={1} />
         </mesh>
-      </Bridge>
+      </ConfiguratorContext.Provider>
     </Canvas>
   );
 }

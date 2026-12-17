@@ -65,7 +65,8 @@ function analyze(file) {
     const y = (g) => g(...verts.map((v) => P[v][1]));
     return { ts, c, uMin: f(Math.min), uMax: f(Math.max), vMin: h(Math.min), vMax: h(Math.max), yMin: y(Math.min), yMax: y(Math.max), tris: ts.length };
   });
-  return { U, islands, minY, maxY };
+  const width = Math.max(...P.map((p) => p[0])) - Math.min(...P.map((p) => p[0]));
+  return { U, islands, minY, maxY, width };
 }
 
 // Design space: 1000x1000 units == full UV square. glTF UV origin is top-left, so y = v * 1000.
@@ -108,8 +109,54 @@ const SIDES = {
   left: { label: 'Left', test: (c) => Math.abs(c[0]) > Math.abs(c[2]) && c[0] < 0 },
 };
 
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const r1 = (n) => Math.round(n * 10) / 10;
+
+/**
+ * Side/half walls are flat planes added by the viewer (not in the GLB). They get printable areas in
+ * the unused corners of the UV square, sized to the wall's real aspect ratio, so they share the
+ * single design texture with the canopy. The viewer maps each wall plane's UVs onto its rectangle.
+ */
+function wallPanels(canopy, wallWidth, eave) {
+  const GAP = 8;
+  const boxes = canopy.map((p) => {
+    const xs = p.polygon.map((q) => q[0]), ys = p.polygon.map((q) => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+  // Largest corner square clear of every canopy panel, measured from each of the four corners.
+  const corner = (dist) => Math.min(...boxes.map((b) => Math.max(...dist(b))));
+  const s = Math.min(
+    corner(([x0, y0]) => [x0, y0]),
+    corner(([, y0, x1]) => [SPACE - x1, y0]),
+    corner(([x0, , , y1]) => [x0, SPACE - y1]),
+    corner(([, , x1, y1]) => [SPACE - x1, SPACE - y1]),
+  ) - 2 * GAP;
+  const w = Math.floor(s);
+  const h = Math.floor((s * eave) / wallWidth);
+  const hh = Math.floor(h / 2);
+  const far = SPACE - GAP - w;
+  const defs = [
+    ['back', 'wall', 'Back Wall', rect(GAP, GAP, w, h)],
+    ['right', 'wall', 'Right Wall', rect(far, GAP, w, h)],
+    ['left', 'wall', 'Left Wall', rect(GAP, SPACE - GAP - h, w, h)],
+    ['left', 'half-wall', 'Left Half Wall', rect(far, SPACE - GAP - 2 * hh - GAP / 2, w, hh)],
+    ['right', 'half-wall', 'Right Half Wall', rect(far, SPACE - GAP - hh, w, hh)],
+  ];
+  return defs.map(([side, kind, label, polygon]) => ({
+    id: `${kind}-${side}`,
+    side,
+    kind,
+    label,
+    polygon,
+    center: [r1(polygon[0][0] + w / 2), r1(polygon[0][1] + (polygon[2][1] - polygon[0][1]) / 2)],
+    rotation: 0,
+    width: w,
+    height: polygon[2][1] - polygon[0][1],
+  }));
+}
+
 function buildPanels(file) {
-  const { U, islands } = analyze(file);
+  const { U, islands, minY, width } = analyze(file);
   const radius = (s) => Math.hypot(s.c[0], s.c[2]);
   const maxR = Math.max(...islands.map(radius));
   const panels = [];
@@ -143,7 +190,7 @@ function buildPanels(file) {
       });
     }
   }
-  return panels;
+  return [...panels, ...wallPanels(panels, width, minY)];
 }
 
 const result = {};

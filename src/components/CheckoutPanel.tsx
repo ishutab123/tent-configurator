@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useConfigurator, useDesign } from '../core/context';
 import { useServices } from '../core/services';
+import { downloadBlob } from '../services/assets/storage';
 import type { PricingState } from '../hooks/usePricing';
-import { buildProductionPdf } from '../services/pdf/productionPdf';
 import { postToParent } from '../services/shopify/embedBridge';
 import { buildCartLine, type CartLinePayload } from '../services/shopify/types';
 import { Icon } from './Icons';
@@ -24,8 +24,10 @@ export default function CheckoutPanel({ pricing, quantity, setQuantity }: { pric
   const [payload, setPayload] = useState<CartLinePayload | null>(null);
   const { quote } = pricing;
 
-  const makePdf = () => {
+  const makePdf = async () => {
     if (!quote) throw new Error('No quote');
+    // jsPDF (+ html2canvas) is ~400 kB: load it only when a PDF is actually needed.
+    const { buildProductionPdf } = await import('../services/pdf/productionPdf');
     bridge.flush();
     const views = viewer.current?.capture(VIEWS.map((v) => v[0])) ?? [];
     return buildProductionPdf({
@@ -41,11 +43,9 @@ export default function CheckoutPanel({ pricing, quantity, setQuantity }: { pric
   const downloadPdf = async () => {
     setBusy('pdf');
     try {
-      const blob = makePdf();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `production-summary-${config.configId}.pdf`;
-      a.click();
+      downloadBlob(await makePdf(), `production-summary-${config.configId}.pdf`);
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message });
     } finally {
       setBusy(null);
     }
@@ -56,8 +56,13 @@ export default function CheckoutPanel({ pricing, quantity, setQuantity }: { pric
     setBusy('cart');
     setStatus(null);
     try {
-      const pdf = await storage.uploadArtifact(makePdf(), `production-summary-${config.configId}.pdf`);
-      const line = buildCartLine(product, config, quote, { pdfUrl: pdf.url });
+      // The PDF is a convenience for the order; the configuration itself travels in the line, so a
+      // failed upload must not block the sale.
+      const pdfUrl = await makePdf()
+        .then((pdf) => storage.uploadArtifact(pdf, `production-summary-${config.configId}.pdf`))
+        .then((a) => a.url)
+        .catch(() => undefined);
+      const line = buildCartLine(product, config, quote, { pdfUrl });
       const result = await cart.addToCart(line);
       setPayload(line);
       setStatus({ ok: result.ok, text: result.ok ? `Added to cart (${cart.name})` : (result.message ?? 'Could not add to cart') });
@@ -86,7 +91,7 @@ export default function CheckoutPanel({ pricing, quantity, setQuantity }: { pric
             Qty
             <input type="number" min={1} max={99} value={quantity} onChange={(e) => setQuantity(Math.max(1, Math.min(99, +e.target.value || 1)))} />
           </label>
-          <div className={`amount ${pricing.loading ? 'loading' : ''}`}>
+          <div className={`amount ${pricing.loading ? 'stale' : ''}`}>
             {quote ? money(quote.total, quote.currency) : '--'}
             {pricing.error && <small className="error">{pricing.error}</small>}
           </div>

@@ -18,6 +18,10 @@ export const tentProduct: ProductDefinition = {
     printableMaterial: 'fabric_Mat',
     innerMaterial: 'Inner_fabric',
     frameMaterials: ['Metal_mat'],
+    planePanels: {
+      wall: { heightRatio: 1, offset: 0.005 },
+      'half-wall': { heightRatio: 0.5, offset: 0.02 },
+    },
   },
   options: [
     {
@@ -70,7 +74,14 @@ export const tentProduct: ProductDefinition = {
     { id: 'all', label: 'All Parts (Entire Canopy)', matches: () => true },
     { id: 'valances', label: 'Valance (All 4 Sides)', matches: (x) => x.kind === 'valance' },
     { id: 'peaks', label: 'Peaks (All 4 Sides)', matches: (x) => x.kind === 'peak' },
+    { id: 'walls', label: 'Side & Half Walls', matches: (x) => x.kind === 'wall' || x.kind === 'half-wall' },
   ],
+  // One side wall hangs at the back; three cover back, left and right. Half walls come as a left/right set.
+  isPanelActive: (panel, o) => {
+    if (panel.kind === 'wall') return o.sideWalls.startsWith('3') || (o.sideWalls.startsWith('1') && panel.side === 'back');
+    if (panel.kind === 'half-wall') return o.halfWalls !== 'none';
+    return true;
+  },
   swatches: [
     { id: 'gold', name: 'MVP Gold', hex: '#f1b241' },
     { id: 'white', name: 'White', hex: '#ffffff' },

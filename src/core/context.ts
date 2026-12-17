@@ -1,4 +1,5 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import { panelsOf } from './configuration';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { useStore } from 'zustand';
 import type { createDesignStore } from './store';
@@ -32,6 +33,13 @@ export function useConfigurator(): Configurator {
 
 export function useDesign<T>(selector: (s: StoreState) => T): T {
   return useStore(useConfigurator().store, selector);
+}
+
+/** Active panels for the current options (memoized, since panelsOf builds a new array). */
+export function usePanels() {
+  const { product } = useConfigurator();
+  const config = useDesign((s) => s.config);
+  return useMemo(() => panelsOf(product, config), [product, config]);
 }
 
 /** Re-renders whenever the shared texture canvas has been redrawn. */

@@ -16,6 +16,8 @@
       <h3>Host page (simulated Shopify theme)</h3>
       <p>Cart lines: <b id="count">0</b></p>
       <button id="size">Send set-options (8 x 8)</button>
+      <button id="reopen" disabled>Send load-config (last saved design)</button>
+      <p>Click "Save &amp; Exit" in the configurator, then reopen the saved design from here.</p>
       <h4>Last message from iframe</h4>
       <pre id="log">-</pre>
     </aside>
@@ -27,12 +29,17 @@
       frame.src = `${appUrl}/?size=5x5&variant_id=demo&parent_origin=${encodeURIComponent(location.origin)}`;
       const appOrigin = new URL(appUrl, location.href).origin;
       let count = 0;
+      let saved = null; // a real theme would keep this in a customer account, cart attribute or CRM
       const reply = (type, data) => frame.contentWindow.postMessage({ ns: NS, type, data }, appOrigin);
 
       window.addEventListener('message', (e) => {
         if (e.origin !== appOrigin || e.data?.ns !== NS) return;
         const { type, data } = e.data;
         if (type !== 'change') document.getElementById('log').textContent = type + '\n' + JSON.stringify(data, null, 2);
+        if (type === 'save-exit') {
+          saved = data.configuration;
+          document.getElementById('reopen').disabled = false;
+        }
         if (type === 'add-to-cart') {
           // A real theme would POST data.variantId / data.properties to /cart/add.js here.
           count += data.quantity || 1;
@@ -41,6 +48,7 @@
         }
       });
       document.getElementById('size').onclick = () => reply('set-options', { size: '8x8' });
+      document.getElementById('reopen').onclick = () => reply('load-config', saved);
     </script>
   </body>
 </html>

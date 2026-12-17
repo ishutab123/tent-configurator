@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { parseColorInput } from '../core/color';
-import { useConfigurator, useDesign } from '../core/context';
+import { useConfigurator, useDesign, usePanels } from '../core/context';
 import { useServices } from '../core/services';
 import type { TextLayer } from '../core/types';
 import { Icon } from './Icons';
@@ -9,7 +9,7 @@ function LayerList({ type }: { type: 'image' | 'text' }) {
   const { store } = useConfigurator();
   const layers = useDesign((s) => s.config.layers).filter((l) => l.type === type);
   const selected = useDesign((s) => s.selectedLayerId);
-  const panels = useDesign((s) => s.product.models[s.config.options[s.product.modelOption]].panels);
+  const panels = usePanels();
   if (!layers.length) return null;
   return (
     <ul className="layer-list">
@@ -24,12 +24,21 @@ function LayerList({ type }: { type: 'image' | 'text' }) {
 }
 
 function ActivePanelHint() {
-  const panels = useDesign((s) => s.product.models[s.config.options[s.product.modelOption]].panels);
+  const { store } = useConfigurator();
+  const panels = usePanels();
   const id = useDesign((s) => s.activePanelId);
   return (
-    <p className="hint">
-      Target panel: <b>{panels.find((p) => p.id === id)?.label}</b>. Click a panel in the 2D view to change it.
-    </p>
+    <div className="controls">
+      <label>
+        Target panel
+        <select value={id} onChange={(e) => store.getState().setActivePanel(e.target.value)}>
+          {panels.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+        <span className="hint">Or click a panel in the 2D view.</span>
+      </label>
+    </div>
   );
 }
 
@@ -45,7 +54,8 @@ export function UploadsPanel() {
     for (const file of Array.from(files ?? [])) {
       if (!product.limits.allowedMime.includes(file.type)) return setError('Only JPG, PNG or SVG files are supported.');
       if (file.size > product.limits.maxUploadBytes) return setError('File is larger than 10MB.');
-      const asset = await storage.uploadImage(file);
+      const asset = await storage.uploadImage(file).catch((e: Error) => setError(`${file.name}: ${e.message}`));
+      if (!asset) return;
       const dims = await new Promise<{ w: number; h: number }>((resolve) => {
         const img = new Image();
         img.onload = () => resolve({ w: img.naturalWidth || 400, h: img.naturalHeight || 400 });
@@ -158,7 +168,7 @@ export function TextPanel() {
 
 export function BackgroundPanel() {
   const { store, product } = useConfigurator();
-  const panels = useDesign((s) => s.product.models[s.config.options[s.product.modelOption]].panels);
+  const panels = usePanels();
   const config = useDesign((s) => s.config);
   const active = useDesign((s) => s.activePanelId);
   const [target, setTarget] = useState('all');

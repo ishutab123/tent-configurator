@@ -1183,6 +1183,161 @@
    "rotation": 90,
    "width": 483,
    "height": 88
+  },
+  {
+   "id": "wall-back",
+   "side": "back",
+   "kind": "wall",
+   "label": "Back Wall",
+   "polygon": [
+    [
+     8,
+     8
+    ],
+    [
+     235,
+     8
+    ],
+    [
+     235,
+     148
+    ],
+    [
+     8,
+     148
+    ]
+   ],
+   "center": [
+    121.5,
+    78
+   ],
+   "rotation": 0,
+   "width": 227,
+   "height": 140
+  },
+  {
+   "id": "wall-right",
+   "side": "right",
+   "kind": "wall",
+   "label": "Right Wall",
+   "polygon": [
+    [
+     765,
+     8
+    ],
+    [
+     992,
+     8
+    ],
+    [
+     992,
+     148
+    ],
+    [
+     765,
+     148
+    ]
+   ],
+   "center": [
+    878.5,
+    78
+   ],
+   "rotation": 0,
+   "width": 227,
+   "height": 140
+  },
+  {
+   "id": "wall-left",
+   "side": "left",
+   "kind": "wall",
+   "label": "Left Wall",
+   "polygon": [
+    [
+     8,
+     852
+    ],
+    [
+     235,
+     852
+    ],
+    [
+     235,
+     992
+    ],
+    [
+     8,
+     992
+    ]
+   ],
+   "center": [
+    121.5,
+    922
+   ],
+   "rotation": 0,
+   "width": 227,
+   "height": 140
+  },
+  {
+   "id": "half-wall-left",
+   "side": "left",
+   "kind": "half-wall",
+   "label": "Left Half Wall",
+   "polygon": [
+    [
+     765,
+     848
+    ],
+    [
+     992,
+     848
+    ],
+    [
+     992,
+     918
+    ],
+    [
+     765,
+     918
+    ]
+   ],
+   "center": [
+    878.5,
+    883
+   ],
+   "rotation": 0,
+   "width": 227,
+   "height": 70
+  },
+  {
+   "id": "half-wall-right",
+   "side": "right",
+   "kind": "half-wall",
+   "label": "Right Half Wall",
+   "polygon": [
+    [
+     765,
+     922
+    ],
+    [
+     992,
+     922
+    ],
+    [
+     992,
+     992
+    ],
+    [
+     765,
+     992
+    ]
+   ],
+   "center": [
+    878.5,
+    957
+   ],
+   "rotation": 0,
+   "width": 227,
+   "height": 70
   }
  ],
  "tent-6-5": [
@@ -1925,6 +2080,161 @@
    "rotation": 90,
    "width": 461,
    "height": 106
+  },
+  {
+   "id": "wall-back",
+   "side": "back",
+   "kind": "wall",
+   "label": "Back Wall",
+   "polygon": [
+    [
+     8,
+     8
+    ],
+    [
+     255,
+     8
+    ],
+    [
+     255,
+     149
+    ],
+    [
+     8,
+     149
+    ]
+   ],
+   "center": [
+    131.5,
+    78.5
+   ],
+   "rotation": 0,
+   "width": 247,
+   "height": 141
+  },
+  {
+   "id": "wall-right",
+   "side": "right",
+   "kind": "wall",
+   "label": "Right Wall",
+   "polygon": [
+    [
+     745,
+     8
+    ],
+    [
+     992,
+     8
+    ],
+    [
+     992,
+     149
+    ],
+    [
+     745,
+     149
+    ]
+   ],
+   "center": [
+    868.5,
+    78.5
+   ],
+   "rotation": 0,
+   "width": 247,
+   "height": 141
+  },
+  {
+   "id": "wall-left",
+   "side": "left",
+   "kind": "wall",
+   "label": "Left Wall",
+   "polygon": [
+    [
+     8,
+     851
+    ],
+    [
+     255,
+     851
+    ],
+    [
+     255,
+     992
+    ],
+    [
+     8,
+     992
+    ]
+   ],
+   "center": [
+    131.5,
+    921.5
+   ],
+   "rotation": 0,
+   "width": 247,
+   "height": 141
+  },
+  {
+   "id": "half-wall-left",
+   "side": "left",
+   "kind": "half-wall",
+   "label": "Left Half Wall",
+   "polygon": [
+    [
+     745,
+     848
+    ],
+    [
+     992,
+     848
+    ],
+    [
+     992,
+     918
+    ],
+    [
+     745,
+     918
+    ]
+   ],
+   "center": [
+    868.5,
+    883
+   ],
+   "rotation": 0,
+   "width": 247,
+   "height": 70
+  },
+  {
+   "id": "half-wall-right",
+   "side": "right",
+   "kind": "half-wall",
+   "label": "Right Half Wall",
+   "polygon": [
+    [
+     745,
+     922
+    ],
+    [
+     992,
+     922
+    ],
+    [
+     992,
+     992
+    ],
+    [
+     745,
+     992
+    ]
+   ],
+   "center": [
+    868.5,
+    957
+   ],
+   "rotation": 0,
+   "width": 247,
+   "height": 70
   }
  ],
  "tent-8": [
@@ -2567,6 +2877,161 @@
    "rotation": 90,
    "width": 573,
    "height": 75
+  },
+  {
+   "id": "wall-back",
+   "side": "back",
+   "kind": "wall",
+   "label": "Back Wall",
+   "polygon": [
+    [
+     8,
+     8
+    ],
+    [
+     189,
+     8
+    ],
+    [
+     189,
+     97
+    ],
+    [
+     8,
+     97
+    ]
+   ],
+   "center": [
+    98.5,
+    52.5
+   ],
+   "rotation": 0,
+   "width": 181,
+   "height": 89
+  },
+  {
+   "id": "wall-right",
+   "side": "right",
+   "kind": "wall",
+   "label": "Right Wall",
+   "polygon": [
+    [
+     811,
+     8
+    ],
+    [
+     992,
+     8
+    ],
+    [
+     992,
+     97
+    ],
+    [
+     811,
+     97
+    ]
+   ],
+   "center": [
+    901.5,
+    52.5
+   ],
+   "rotation": 0,
+   "width": 181,
+   "height": 89
+  },
+  {
+   "id": "wall-left",
+   "side": "left",
+   "kind": "wall",
+   "label": "Left Wall",
+   "polygon": [
+    [
+     8,
+     903
+    ],
+    [
+     189,
+     903
+    ],
+    [
+     189,
+     992
+    ],
+    [
+     8,
+     992
+    ]
+   ],
+   "center": [
+    98.5,
+    947.5
+   ],
+   "rotation": 0,
+   "width": 181,
+   "height": 89
+  },
+  {
+   "id": "half-wall-left",
+   "side": "left",
+   "kind": "half-wall",
+   "label": "Left Half Wall",
+   "polygon": [
+    [
+     811,
+     900
+    ],
+    [
+     992,
+     900
+    ],
+    [
+     992,
+     944
+    ],
+    [
+     811,
+     944
+    ]
+   ],
+   "center": [
+    901.5,
+    922
+   ],
+   "rotation": 0,
+   "width": 181,
+   "height": 44
+  },
+  {
+   "id": "half-wall-right",
+   "side": "right",
+   "kind": "half-wall",
+   "label": "Right Half Wall",
+   "polygon": [
+    [
+     811,
+     948
+    ],
+    [
+     992,
+     948
+    ],
+    [
+     992,
+     992
+    ],
+    [
+     811,
+     992
+    ]
+   ],
+   "center": [
+    901.5,
+    970
+   ],
+   "rotation": 0,
+   "width": 181,
+   "height": 44
   }
  ]
 }

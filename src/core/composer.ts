@@ -14,6 +14,7 @@ function getImage(src: string): HTMLImageElement | null {
   if (hit) return null;
   images.set(src, 'loading');
   const img = new Image();
+  img.crossOrigin = 'anonymous'; // remote artwork (restored designs) must not taint the shared canvas
   img.onload = () => {
     images.set(src, img);
     onImageLoad?.();

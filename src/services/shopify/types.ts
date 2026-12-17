@@ -21,12 +21,17 @@ export interface CartService {
   addToCart(line: CartLinePayload): Promise<CartResult>;
 }
 
-/** Replaces transient blob:/data: image sources with stable asset references. */
+const isPublicUrl = (u?: string) => !!u && /^https?:\/\//.test(u);
+
+/**
+ * Replaces browser-only blob:/data: image sources with a stable reference: the uploaded file's
+ * public URL when remote storage is configured, otherwise an `asset://<id>` placeholder.
+ */
 export function toTransportConfig(config: DesignConfiguration): DesignConfiguration {
   return {
     ...config,
     layers: config.layers.map((l) =>
-      l.type === 'image' && /^(blob|data):/.test(l.src) ? { ...l, src: `asset://${l.assetId}` } : l,
+      l.type === 'image' && /^(blob|data):/.test(l.src) ? { ...l, src: isPublicUrl(l.assetId) ? l.assetId : `asset://${l.assetId}` } : l,
     ),
   };
 }
@@ -35,7 +40,7 @@ export function buildCartLine(
   product: ProductDefinition,
   config: DesignConfiguration,
   quote: PricingResponse,
-  artifacts: { pdfUrl?: string; previewUrl?: string },
+  artifacts: { pdfUrl?: string },
 ): CartLinePayload {
   const optionProps = Object.fromEntries(
     product.options.map((g) => [g.label, g.choices.find((c) => c.id === config.options[g.id])?.label ?? config.options[g.id]]),
@@ -48,9 +53,15 @@ export function buildCartLine(
       ...(config.notes.trim() ? { 'Design Notes': config.notes.trim() } : {}),
       _configuration_id: config.configId,
       _configuration: JSON.stringify(toTransportConfig(config)),
+      // The quoted price travels with the line. Shopify ignores client prices, so the backend re-prices
+      // `_configuration` (POST /api/quote { configuration }) and applies the result via a Cart Transform.
       _quote_id: quote.quoteId,
-      ...(artifacts.pdfUrl ? { _configuration_pdf: artifacts.pdfUrl } : {}),
-      ...(artifacts.previewUrl ? { _preview_image: artifacts.previewUrl } : {}),
+      _quote_unit_price: quote.unitPrice.toFixed(2),
+      _quote_total: quote.total.toFixed(2),
+      _quote_currency: quote.currency,
+      _quote_expires_at: quote.expiresAt,
+      // Only a URL that works outside this browser is useful on an order (not a local blob: URL).
+      ...(isPublicUrl(artifacts.pdfUrl) ? { _configuration_pdf: artifacts.pdfUrl! } : {}),
     },
     quote: { quoteId: quote.quoteId, currency: quote.currency, unitPrice: quote.unitPrice, total: quote.total },
   };

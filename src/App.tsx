@@ -1,12 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import CheckoutPanel from './components/CheckoutPanel';
 import { Icon } from './components/Icons';
 import { BackgroundPanel, OptionsPanel, TextPanel, UploadsPanel } from './components/Panels';
+import { parseConfiguration } from './core/configuration';
 import { ConfiguratorContext, useConfigurator, useDesign, type Configurator, type ViewPreset } from './core/context';
 import { ServicesContext, type Services } from './core/services';
 import type { Tool } from './core/store';
 import Editor2D from './editor/Editor2D';
 import { usePricing } from './hooks/usePricing';
+import { downloadBlob } from './services/assets/storage';
 import { onParentMessage, postToParent } from './services/shopify/embedBridge';
 import { toTransportConfig } from './services/shopify/types';
 
@@ -26,17 +28,27 @@ function Shell({ services }: { services: Services }) {
   const tool = useDesign((s) => s.tool);
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
+  const zoomed = useDesign((s) => s.zoomed);
   const config = useDesign((s) => s.config);
   const [quantity, setQuantity] = useState(1);
   const [preset, setPreset] = useState<ViewPreset>('orbit');
   const pricing = usePricing(services.pricing, quantity);
   const { embed } = services;
 
-  // Host-page integration: tell the parent what changed, accept option changes from it.
+  // Host-page integration: tell the parent what changed, accept option changes and saved designs from it.
   useEffect(() => {
     postToParent(embed, 'ready', { productId: product.id });
     return onParentMessage(embed, (type, data) => {
-      if (type === 'set-options') for (const [k, v] of Object.entries(data as Record<string, string>)) store.getState().setOption(k, v);
+      if (type === 'set-options' && data && typeof data === 'object')
+        for (const [k, v] of Object.entries(data)) store.getState().setOption(k, String(v)); // setOption ignores unknown values
+      if (type === 'load-config') {
+        try {
+          store.getState().load(parseConfiguration(data, product));
+          postToParent(embed, 'load-config:result', { ok: true });
+        } catch (e) {
+          postToParent(embed, 'load-config:result', { ok: false, message: (e as Error).message });
+        }
+      }
     });
   }, [embed, product, store]);
 
@@ -65,10 +77,21 @@ function Shell({ services }: { services: Services }) {
   const saveExit = () => {
     const data = { configuration: toTransportConfig(store.getState().config), quote: pricing.quote };
     if (embed.embedded) return postToParent(embed, 'save-exit', data);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    a.download = `configuration-${config.configId}.json`;
-    a.click();
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `configuration-${config.configId}.json`);
+  };
+
+  // Standalone counterpart of 'load-config': reopen a file written by Save & Exit.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const openFile = async (file?: File) => {
+    if (!file) return;
+    try {
+      const json = JSON.parse(await file.text());
+      store.getState().load(parseConfiguration(json.configuration ?? json, product));
+    } catch (e) {
+      alert(`Could not open ${file.name}. ${(e as Error).message}`);
+    } finally {
+      if (fileInput.current) fileInput.current.value = '';
+    }
   };
 
   const toolDef = TOOLS.find((t) => t.id === tool);
@@ -81,7 +104,15 @@ function Shell({ services }: { services: Services }) {
           <button className={view === '2d' ? 'on' : ''} onClick={() => store.getState().setView('2d')}>2D</button>
         </div>
         <h1>Customize in 2D <span>|</span> Preview in 3D</h1>
-        <button className="btn dark" onClick={saveExit}>Save &amp; Exit</button>
+        <div className="actions">
+          {!embed.embedded && (
+            <>
+              <button className="btn" onClick={() => fileInput.current?.click()}>Open</button>
+              <input ref={fileInput} type="file" hidden accept="application/json,.json" onChange={(e) => openFile(e.target.files?.[0])} />
+            </>
+          )}
+          <button className="btn dark" onClick={saveExit}>Save &amp; Exit</button>
+        </div>
       </header>
 
       <div className="workspace">
@@ -134,6 +165,7 @@ function Shell({ services }: { services: Services }) {
             <div className="hintbar tools">
               <button disabled={!canUndo} onClick={() => store.getState().undo()} aria-label="Undo"><Icon name="undo" /></button>
               <button disabled={!canRedo} onClick={() => store.getState().redo()} aria-label="Redo"><Icon name="redo" /></button>
+              <button className={zoomed ? 'on' : ''} aria-pressed={zoomed} onClick={() => store.getState().setZoomed(!zoomed)} title="Zoom to the selected panel" aria-label="Zoom to selected panel"><Icon name="zoom" /></button>
             </div>
           )}
         </main>

@@ -31,17 +31,21 @@ export function usePricing(service: PricingService, quantity: number): PricingSt
     [product, optionsKey, summaryKey, quantity],
   );
 
-  const [state, setState] = useState<Omit<PricingState, 'request'>>({ quote: null, loading: true, error: null });
+  // `settled` is the request the current quote/error answers; anything else means a re-quote is in flight.
+  const [state, setState] = useState<{ quote: PricingResponse | null; error: string | null; settled: PricingRequest | null }>({
+    quote: null,
+    error: null,
+    settled: null,
+  });
 
   useEffect(() => {
     const ctrl = new AbortController();
-    setState((s) => ({ ...s, loading: true, error: null }));
     const t = setTimeout(() => {
       service
         .quote(request, ctrl.signal)
-        .then((quote) => setState({ quote, loading: false, error: null }))
+        .then((quote) => setState({ quote, error: null, settled: request }))
         .catch((e: unknown) => {
-          if ((e as Error).name !== 'AbortError') setState((s) => ({ ...s, loading: false, error: 'Could not load price' }));
+          if ((e as Error).name !== 'AbortError') setState((s) => ({ ...s, error: 'Could not load price', settled: request }));
         });
     }, 250);
     return () => {
@@ -50,5 +54,6 @@ export function usePricing(service: PricingService, quantity: number): PricingSt
     };
   }, [service, request]);
 
-  return { ...state, request };
+  const loading = state.settled !== request;
+  return { quote: state.quote, loading, error: loading ? null : state.error, request };
 }

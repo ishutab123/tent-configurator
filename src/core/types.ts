@@ -49,6 +49,12 @@ export interface ModelBinding {
   innerMaterial: string;
   /** Materials that make up the (optional) frame. */
   frameMaterials: string[];
+  /**
+   * Panel kinds that are not part of the model but rendered as flat printable planes hanging from
+   * the printable mesh's lower edge on the panel's side (front/back/left/right).
+   * heightRatio is relative to that edge's height above the ground; offset pushes the plane outward.
+   */
+  planePanels?: Record<string, { heightRatio: number; offset: number }>;
 }
 
 export interface PanelGroup {
@@ -70,6 +76,8 @@ export interface ProductDefinition {
   textureSize: number;
   defaultPanelId: string;
   panelGroups: PanelGroup[];
+  /** Hides panels the current options don't include (e.g. side walls). Default: every panel is active. */
+  isPanelActive?(panel: PanelDef, options: Record<string, string>): boolean;
   swatches: Swatch[];
   fonts: { family: string; label: string }[];
   limits: { maxUploadBytes: number; maxLayers: number; allowedMime: string[] };
